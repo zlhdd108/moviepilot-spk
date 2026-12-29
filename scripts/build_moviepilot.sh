@@ -87,7 +87,23 @@ docker run --rm -v "$work:/work" -v "$repo:/repo:ro" -w /work/source "quay.io/py
   yum install -y libjpeg-turbo-devel
   curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   source /root/.cargo/env
-  /opt/python/cp314-cp314/bin/python -m pip install --disable-pip-version-check uv
+  /opt/python/cp314-cp314/bin/python -m pip install --disable-pip-version-check uv cmake
+  # manylinux2014 容器的 glibc 2.17 无法加载 Synology 工具链的 libstdc++.so.6，
+  # 因此只在这个临时构建环境里编译一份 libavif 供源码版 Pillow 使用，
+  # 让 --full 检查能够覆盖 PIL._avif；最终打包仍使用 spksrc 交叉编译产物。
+  curl -fsSL --retry 3 \
+    https://github.com/AOMediaCodec/libavif/archive/refs/tags/v1.4.2.tar.gz \
+    | tar -xz -C /tmp
+  /opt/python/cp314-cp314/bin/cmake -S /tmp/libavif-1.4.2 -B /tmp/libavif-build \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib64 \
+    -DBUILD_SHARED_LIBS=ON \
+    -DAVIF_CODEC_AOM=OFF -DAVIF_CODEC_DAV1D=OFF -DAVIF_CODEC_LIBGAV1=OFF \
+    -DAVIF_CODEC_RAV1E=OFF -DAVIF_CODEC_SVT=OFF -DAVIF_CODEC_AVM=OFF \
+    -DAVIF_BUILD_APPS=OFF -DAVIF_BUILD_TESTS=OFF -DAVIF_BUILD_EXAMPLES=OFF \
+    -DAVIF_LIBYUV=OFF -DAVIF_LIBSHARPYUV=OFF -DAVIF_ZLIBPNG=OFF -DAVIF_JPEG=OFF
+  /opt/python/cp314-cp314/bin/cmake --build /tmp/libavif-build -j2
+  /opt/python/cp314-cp314/bin/cmake --install /tmp/libavif-build
+  ldconfig
   /opt/python/cp314-cp314/bin/python -m uv lock --upgrade-package numpy==2.4.2
   UV_PROJECT_ENVIRONMENT=/work/venv /opt/python/cp314-cp314/bin/python -m uv sync \
     --locked --no-default-groups --group runtime-standard --no-install-project \
@@ -113,6 +129,7 @@ docker run --rm -v "$work:/work" -v "$repo:/repo:ro" -w /work/source "quay.io/py
   auditwheel repair --wheel-dir /tmp/psycopg-repaired /tmp/psycopg-wheel/psycopg2-*.whl
   /opt/python/cp314-cp314/bin/python -m uv pip install \
     --python /work/venv/bin/python /tmp/psycopg-repaired/psycopg2-*.whl
+  /work/venv/bin/python /work/source/app/doctor/dependencies.py --full
   /opt/python/cp314-cp314/bin/python -m uv pip install \
     --python /work/venv/bin/python --no-cache supervisor==4.3.0
   /work/venv/bin/python -c "import supervisor; import uvicorn; import fastapi"
@@ -125,9 +142,9 @@ docker run --rm -v "$work:/work" -v "$repo:/repo:ro" -w /work/source "quay.io/py
   strings /work/venv/lib/libstdc++.so.6 | grep -Fx CXXABI_1.3.9
   readelf -d /work/venv/lib/python3.14/site-packages/PIL/_imaging*.so | grep -F "libtiff.so.6"
   test -s /work/venv/lib/libtiff.so.6
-  # 在替换为交叉编译的 Pillow 等 wheel 后再做完整原生依赖检查，
-  # 确保验证的是最终打包进 SPK 的环境（含 PIL._avif）。
-  LD_LIBRARY_PATH=/work/venv/lib /work/venv/bin/python /work/source/app/doctor/dependencies.py --full
+  test -n "$(find /work/venv/lib/python3.14/site-packages/PIL -maxdepth 1 -name '_avif*.so' -print -quit)"
+  test -s /work/venv/lib/libavif.so.16
+  test -s /work/venv/lib/libdav1d.so.7
 '
 else
 docker run --rm -v "$work:/work" -w /work/source "quay.io/pypa/manylinux_2_28_${resource_arch}:latest" bash -euxc '
