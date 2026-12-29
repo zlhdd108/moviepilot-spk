@@ -28,6 +28,17 @@ def rules(text):
         r"jq -r 'to_entries\[\] \| select\(\.value\.v\d+ == true\) \| \.key' \"\$\{plugin_root\}/package.json\" \| awk '\{print tolower\(\$0\)\}' \|",
         r'while read -r plugin_id; do', r'if \[ ! -d "/plugins/\$\{plugin_id\}" \]; then',
         r'cp -a "\$\{plugin_root\}/plugins/\$\{plugin_id\}" /plugins/;', r'fi;', r'done',
+        # 上游 v3.4.0 起 prepare_plugins 阶段在插件规则之后追加了一个仅清理 LunaTV
+        # 异构离线包的 RUN，与插件选择规则无关，逐行列入白名单以便继续拒绝未知变更。
+        r'ARG TARGETARCH',
+        r'case "\$\{TARGETARCH:-\$\(uname -m\)\}" in',
+        r'arm64\|aarch64\) native=arm64; other=x64 ;;',
+        r'amd64\|x86_64\) native=x64; other=arm64 ;;',
+        r'\*\) exit 0 ;;', r'esac;',
+        r'for archive in /plugins/lunatvsource/vendor/n_m3u8dl_re/N_m3u8DL-RE_\*_linux-"\$\{native\}"_\*\.tar\.gz; do',
+        r'\[ -s "\$archive" \] \|\| continue;',
+        r'counterpart="\$\{archive%_linux-\*\}_linux-\$\{other\}_\$\{archive##\*_linux-\$\{native\}_\}";',
+        r'if \[ -f "\$counterpart" \]; then rm -- "\$counterpart"; fi;',
     ]
     for line in stage.splitlines():
         line = line.strip().removesuffix('\\').strip()

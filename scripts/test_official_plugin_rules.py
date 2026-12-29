@@ -19,6 +19,36 @@ FROM prepare_payload AS prepare_resources
         with self.assertRaises(ValueError):
             rules(template.replace('RUN set -eu;', 'RUN execute_new_rule;'))
 
+    def test_v3_4_lunatv_cleanup_stage(self):
+        template = '''FROM prepare_payload AS prepare_plugins
+ARG TARGETARCH
+ARG MOVIEPILOT_PLUGINS_REF="main"
+
+RUN set -eu; \\
+    test -n "${MOVIEPILOT_PLUGINS_REF}"; \\
+    cp -a "${plugin_root}/plugins.v3/." /plugins/
+
+# LunaTV 根据平台选择离线包。只清理同版本的异构副本，保留本机包、许可文件和其它资源。
+RUN set -eu; \\
+    case "${TARGETARCH:-$(uname -m)}" in \\
+        arm64|aarch64) native=arm64; other=x64 ;; \\
+        amd64|x86_64) native=x64; other=arm64 ;; \\
+        *) exit 0 ;; \\
+    esac; \\
+    for archive in /plugins/lunatvsource/vendor/n_m3u8dl_re/N_m3u8DL-RE_*_linux-"${native}"_*.tar.gz; do \\
+        [ -s "$archive" ] || continue; \\
+        counterpart="${archive%_linux-*}_linux-${other}_${archive##*_linux-${native}_}"; \\
+        if [ -f "$counterpart" ]; then rm -- "$counterpart"; fi; \\
+    done
+
+FROM prepare_payload AS prepare_resources
+'''
+        self.assertEqual(rules(template), ('main', 'plugins.v3', '-'))
+        with self.assertRaises(ValueError):
+            rules(template.replace('done\n', 'done && rm -rf /plugins\n', 1))
+        with self.assertRaises(ValueError):
+            rules(template.replace('ARG TARGETARCH\n', 'ARG TARGETARCH\nARG EXTRA=1\n', 1))
+
     def test_common_plugins_without_overwriting(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
