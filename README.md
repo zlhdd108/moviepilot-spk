@@ -1,6 +1,6 @@
 # MoviePilot 群晖套件
 
-[![构建状态](https://github.com/tbc0309/moviepilot-spk/actions/workflows/build.yml/badge.svg)](https://github.com/tbc0309/moviepilot-spk/actions/workflows/build.yml)
+[![构建状态](https://github.com/zlhdd108/moviepilot-spk/actions/workflows/build.yml/badge.svg)](https://github.com/zlhdd108/moviepilot-spk/actions/workflows/build.yml)
 [![许可证](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 本项目用于自动构建适用于 Synology DSM 7 的 MoviePilot SPK。仓库提供套件模板、构建脚本和 GitHub Actions 工作流；MoviePilot 主程序、前端、插件及资源文件均在构建时从官方项目获取。
