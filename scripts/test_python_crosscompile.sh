@@ -170,6 +170,50 @@ if grep -Eqi '^pillow==' "${work}/spk/codex-moviepilot-full/src/requirements-cro
       "${work}/spk/python314/crossenv/requirements-default.txt"
   sed -i '/^pillow==/Id' "${work}/spk/codex-moviepilot-full/src/requirements-crossenv.txt"
   sed -i '/include ..\/..\/mk\/spksrc.spk-meta.mk/i DEPENDS += python/pillow' "${work}/spk/codex-moviepilot-full/Makefile"
+  # DSM 7.1 has no manylinux Pillow wheel with AVIF support, so build Pillow
+  # with libavif (dav1d decoder) to keep PIL._avif available for upstream's
+  # native dependency probe.  The archive is produced from a shallow git clone
+  # because codeload archive downloads may be slow or truncated.
+  rm -rf "${work}/cross/libavif"
+  mkdir -p "${work}/cross/libavif" "${work}/distrib"
+  cp -a "${GITHUB_WORKSPACE}/scripts/spksrc/cross/libavif/." "${work}/cross/libavif/"
+  libavif_version=1.4.2
+  libavif_name="libavif-${libavif_version}"
+  libavif_src="$(mktemp -d)"
+  git clone --quiet --depth 1 --branch "v${libavif_version}" \
+    https://github.com/AOMediaCodec/libavif.git "${libavif_src}/libavif"
+  git -C "${libavif_src}/libavif" archive --format=tar.gz \
+    --prefix="${libavif_name}/" -o "${work}/distrib/${libavif_name}.tar.gz" \
+    "v${libavif_version}"
+  rm -rf "${libavif_src}"
+  {
+    printf '%s SHA1 %s\n' "${libavif_name}.tar.gz" \
+      "$(sha1sum "${work}/distrib/${libavif_name}.tar.gz" | cut -d' ' -f1)"
+    printf '%s SHA256 %s\n' "${libavif_name}.tar.gz" \
+      "$(sha256sum "${work}/distrib/${libavif_name}.tar.gz" | cut -d' ' -f1)"
+    printf '%s MD5 %s\n' "${libavif_name}.tar.gz" \
+      "$(md5sum "${work}/distrib/${libavif_name}.tar.gz" | cut -d' ' -f1)"
+  } > "${work}/cross/libavif/digests"
+  python3 - "${work}/python/pillow/Makefile" <<'PY'
+import sys
+from pathlib import Path
+
+makefile = Path(sys.argv[1])
+text = makefile.read_text(encoding="utf-8")
+if "cross/libavif" not in text:
+    marker = "include ../../mk/spksrc.common.mk"
+    if marker not in text:
+        raise SystemExit(f"Unexpected pillow recipe: {makefile}")
+    text = text.replace(
+        marker,
+        "DEPENDS += cross/libavif\nWHEELS_BUILD_ARGS += -C avif=enable\n\n" + marker,
+        1,
+    )
+    makefile.write_text(text, encoding="utf-8")
+PY
+  # The spksrc cache may hold a Pillow wheel built before AVIF was enabled.
+  rm -rf "${work}"/spk/codex-moviepilot-full/work-*/pillow-*
+  find "${work}" -path '*/wheelhouse/pillow-*.whl' -delete
 fi
 printf 'rsc:share/wheelhouse\n' > "${work}/spk/codex-moviepilot-full/PLIST"
 docker run --rm --platform linux/amd64 -v "${work}:/spksrc" -w /spksrc \

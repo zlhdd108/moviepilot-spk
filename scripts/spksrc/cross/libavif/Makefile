@@ -1,0 +1,30 @@
+PKG_NAME = libavif
+PKG_VERS = 1.4.2
+PKG_EXT = tar.gz
+PKG_DIST_NAME = v$(PKG_VERS).$(PKG_EXT)
+PKG_DIST_FILE = $(PKG_NAME)-$(PKG_VERS).$(PKG_EXT)
+PKG_DIST_SITE = https://github.com/AOMediaCodec/libavif/archive/refs/tags
+PKG_DIR = $(PKG_NAME)-$(PKG_VERS)
+
+DEPENDS = cross/dav1d
+
+HOMEPAGE = https://github.com/AOMediaCodec/libavif
+COMMENT  = libavif is a C implementation of the AVIF image file format.
+LICENSE  = BSD 2-Clause
+
+# Pillow 13 only needs a libavif 1.x library; dav1d provides AV1 decoding.
+CONFIGURE_ARGS += -DAVIF_CODEC_DAV1D=SYSTEM
+CONFIGURE_ARGS += -DAVIF_CODEC_AOM=OFF
+CONFIGURE_ARGS += -DAVIF_CODEC_LIBGAV1=OFF
+CONFIGURE_ARGS += -DAVIF_CODEC_RAV1E=OFF
+CONFIGURE_ARGS += -DAVIF_CODEC_SVT=OFF
+CONFIGURE_ARGS += -DAVIF_BUILD_APPS=OFF
+CONFIGURE_ARGS += -DAVIF_BUILD_TESTS=OFF
+CONFIGURE_ARGS += -DAVIF_BUILD_EXAMPLES=OFF
+CONFIGURE_ARGS += -DAVIF_LIBYUV=OFF
+CONFIGURE_ARGS += -DAVIF_LIBSHARPYUV=OFF
+CONFIGURE_ARGS += -DAVIF_ZLIBPNG=OFF
+CONFIGURE_ARGS += -DAVIF_JPEG=OFF
+
+include ../../mk/spksrc.common.mk
+include ../../mk/spksrc.cross-cmake.mk

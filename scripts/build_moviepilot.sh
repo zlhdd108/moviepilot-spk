@@ -113,7 +113,6 @@ docker run --rm -v "$work:/work" -v "$repo:/repo:ro" -w /work/source "quay.io/py
   auditwheel repair --wheel-dir /tmp/psycopg-repaired /tmp/psycopg-wheel/psycopg2-*.whl
   /opt/python/cp314-cp314/bin/python -m uv pip install \
     --python /work/venv/bin/python /tmp/psycopg-repaired/psycopg2-*.whl
-  /work/venv/bin/python /work/source/app/doctor/dependencies.py --full
   /opt/python/cp314-cp314/bin/python -m uv pip install \
     --python /work/venv/bin/python --no-cache supervisor==4.3.0
   /work/venv/bin/python -c "import supervisor; import uvicorn; import fastapi"
@@ -126,6 +125,9 @@ docker run --rm -v "$work:/work" -v "$repo:/repo:ro" -w /work/source "quay.io/py
   strings /work/venv/lib/libstdc++.so.6 | grep -Fx CXXABI_1.3.9
   readelf -d /work/venv/lib/python3.14/site-packages/PIL/_imaging*.so | grep -F "libtiff.so.6"
   test -s /work/venv/lib/libtiff.so.6
+  # 在替换为交叉编译的 Pillow 等 wheel 后再做完整原生依赖检查，
+  # 确保验证的是最终打包进 SPK 的环境（含 PIL._avif）。
+  LD_LIBRARY_PATH=/work/venv/lib /work/venv/bin/python /work/source/app/doctor/dependencies.py --full
 '
 else
 docker run --rm -v "$work:/work" -w /work/source "quay.io/pypa/manylinux_2_28_${resource_arch}:latest" bash -euxc '
